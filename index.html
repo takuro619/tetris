@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TETRIS - Grand Classical Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #004488; 
+            font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+            color: #fff;
+            user-select: none;
+        }
+        #bg-canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: radial-gradient(circle at center, #0088ff 0%, #0044aa 100%);
+            transition: background 0.8s ease;
+        }
+        /* ピンチ時の背景色変更（点滅なし） */
+        .is-pinch #bg-canvas-container {
+            background: radial-gradient(circle at center, #880000 0%, #440000 100%);
+        }
+
+        #left-ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        #right-ui {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 15px;
+        }
+        .stats {
+            font-size: 28px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            color: #fff;
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.5);
+            margin-bottom: 5px;
+        }
+        .preview-box {
+            width: 110px;
+            height: 110px;
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            background: rgba(255, 255, 255, 0.15);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+        }
+        .preview-label {
+            font-size: 13px;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+        }
+        canvas.preview-canvas {
+            width: 80px;
+            height: 80px;
+        }
+        #controls-box {
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            backdrop-filter: blur(5px);
+            text-align: right;
+        }
+        .control-item {
+            font-size: 14px;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        .control-key {
+            color: #004488;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin-left: 5px;
+            display: inline-block;
+            min-width: 40px;
+            text-align: center;
+        }
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 30, 80, 0.6);
+            z-index: 10;
+        }
+        #confirm-modal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.75);
+            z-index: 20;
+        }
+        .message {
+            font-size: 48px;
+            font-weight: 900;
+            margin-bottom: 30px;
+            text-align: center;
+            color: #fff;
+            text-shadow: 0 0 20px rgba(0,100,255,1);
+        }
+        button {
+            padding: 15px 45px;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            background: white;
+            color: #004488;
+            border: none;
+            border-radius: 50px;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: auto;
+        }
+        button:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 30px white;
+        }
+        button.secondary {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: 2px solid white;
+        }
+    </style>
+</head>
+<body>
+
+<div id="bg-canvas-container"></div>
+
+<div id="left-ui">
+    <div>
+        <div class="stats">SCORE: <span id="score">0</span></div>
+        <div class="stats">LINES: <span id="lines">0</span></div>
+    </div>
+    <div class="preview-box">
+        <div class="preview-label">NEXT</div>
+        <canvas id="next-canvas" class="preview-canvas"></canvas>
+    </div>
+    <div class="preview-box">
+        <div class="preview-label">HOLD</div>
+        <canvas id="hold-canvas" class="preview-canvas"></canvas>
+    </div>
+</div>
+
+<div id="right-ui">
+    <div id="controls-box">
+        <div class="control-item">移動 <span class="control-key">← →</span></div>
+        <div class="control-item">回転 <span class="control-key">↑</span></div>
+        <div class="control-item">加速 <span class="control-key">↓</span></div>
+        <div class="control-item">即落下 <span class="control-key">Space</span></div>
+        <div class="control-item">ホールド <span class="control-key">C</span></div>
+        <div class="control-item">終了 <span class="control-key">Esc</span></div>
+    </div>
+</div>
+
+<div id="overlay">
+    <div id="status-msg" class="message">Grand Tetris</div>
+    <button id="start-btn">ゲーム開始</button>
+</div>
+
+<div id="confirm-modal">
+    <div class="message">タイトルに戻りますか？</div>
+    <div class="btn-group">
+        <button id="confirm-yes">はい</button>
+        <button id="confirm-no" class="secondary">いいえ</button>
+    </div>
+</div>
+
+<script>
+window.onload = function() {
+    const COLS = 10;
+    const ROWS = 20;
+
+    let scene, camera, renderer, board = [];
+    let currentPiece = null, nextPieceData = null, holdPieceData = null;
+    let canHold = true;
+    
+    let nextScene, nextCamera, nextRenderer;
+    let holdScene, holdCamera, holdRenderer;
+    
+    let particles = [];
+    let score = 0, linesCleared = 0, gameActive = false;
+    let dropCounter = 0;
+    let dropInterval = 1200; 
+    let lastTime = 0;
+    let isPausingForClear = false;
+    let isConfirming = false;
+    let isPinch = false; 
+
+    let audioCtx;
+    const bgmNotes = [
+        [659, 4], [493, 8], [523, 8], [587, 4], [523, 8], [493, 8], [440, 4], [440, 8], [523, 8], [659, 4], [587, 8], [523, 8], [493, 4.5], [523, 8], [587, 4], [659, 4], [523, 4], [440, 4], [440, 4], [0, 4],
+        [587, 3], [698, 8], [880, 4], [783, 8], [698, 8], [659, 4.5], [523, 8], [659, 4], [587, 8], [523, 8], [493, 4], [493, 8], [523, 8], [587, 4], [659, 4], [523, 4], [440, 4], [440, 4]
+    ];
+    let bgmIndex = 0;
+    let nextNoteTime = 0;
+    let currentBPM = 100; 
+
+    const SHAPES = [
+        [[1, 1, 1, 1]], [[1, 1], [1, 1]], [[0, 1, 0], [1, 1, 1]], [[1, 0, 0], [1, 1, 1]], [[0, 0, 1], [1, 1, 1]], [[0, 1, 1], [1, 1, 0]], [[1, 1, 0], [0, 1, 1]]
+    ];
+    const COLORS = [0x00ffff, 0xffff00, 0xff00ff, 0xffa500, 0xff66cc, 0x00ff00, 0xff0000];
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    }
+    
+    function playGrandNote(freq, duration, isPinchMode = false) {
+        if (!audioCtx || audioCtx.state === 'suspended') return;
+        const now = audioCtx.currentTime;
+        
+        const osc1 = audioCtx.createOscillator();
+        const gain1 = audioCtx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, now);
+        
+        const osc2 = audioCtx.createOscillator();
+        const gain2 = audioCtx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(freq * 2, now);
+
+        const osc3 = audioCtx.createOscillator();
+        const gain3 = audioCtx.createGain();
+        osc3.type = isPinchMode ? 'sawtooth' : 'sine';
+        osc3.frequency.setValueAtTime(freq / 2, now);
+
+        const masterGain = audioCtx.createGain();
+        const vol = isPinchMode ? 0.05 : 0.035;
+        
+        masterGain.gain.setValueAtTime(vol, now);
+        masterGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        [osc1, osc2, osc3].forEach((o, i) => {
+            const g = [gain1, gain2, gain3][i];
+            const mix = [0.8, 0.4, 0.6][i];
+            o.connect(g);
+            g.connect(masterGain);
+            g.gain.setValueAtTime(mix, now);
+            o.start(now);
+            o.stop(now + duration);
+        });
+
+        masterGain.connect(audioCtx.destination);
+    }
+
+    function playSound(freq, type, duration, vol = 0.1) {
+        if (!audioCtx || audioCtx.state === 'suspended') return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playPiroPiro() {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const scale = [880, 1174, 1318, 1760, 2093, 2349];
+        for(let i=0; i<12; i++) {
+            const time = now + i * 0.05;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(scale[i % scale.length], time);
+            gain.gain.setValueAtTime(0.05, time);
+            gain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(time);
+            osc.stop(time + 0.15);
+        }
+    }
+
+    function playBGM() {
+        const isOverlayVisible = document.getElementById('overlay').style.display !== 'none';
+        if ((!gameActive && !isOverlayVisible) || !audioCtx) return;
+
+        if (audioCtx.currentTime >= nextNoteTime) {
+            const bpmMultiplier = isPinch ? 1.5 : 1.0;
+            const activeBPM = currentBPM * bpmMultiplier;
+
+            const [freq, durationDiv] = bgmNotes[bgmIndex];
+            const duration = (60 / activeBPM) * (4 / durationDiv); 
+            
+            if (freq > 0) {
+                playGrandNote(freq, duration, isPinch);
+            }
+
+            if (isPinch && bgmIndex % 4 === 0) {
+                playGrandNote(110, duration * 2, true);
+            }
+
+            nextNoteTime = audioCtx.currentTime + duration;
+            bgmIndex = (bgmIndex + 1) % bgmNotes.length;
+        }
+    }
+
+    function init() {
+        scene = new THREE.Scene();
+        const aspect = window.innerWidth / window.innerHeight;
+        const h = 22; 
+        const w = h * aspect;
+        camera = new THREE.OrthographicCamera(-w/2, w/2, h/2, -h/2, 0.1, 100);
+        camera.position.set(COLS / 2 - 0.5, ROWS / 2 - 0.5, 10);
+        camera.lookAt(COLS / 2 - 0.5, ROWS / 2 - 0.5, 0);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setClearColor(0x000000, 0);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        nextScene = new THREE.Scene();
+        nextCamera = new THREE.OrthographicCamera(-2.5, 2.5, 2.5, -2.5, 0.1, 10);
+        nextCamera.position.set(0, 0, 5);
+        nextRenderer = new THREE.WebGLRenderer({ canvas: document.getElementById('next-canvas'), antialias: true, alpha: true });
+        nextRenderer.setSize(80, 80);
+
+        holdScene = new THREE.Scene();
+        holdCamera = new THREE.OrthographicCamera(-2.5, 2.5, 2.5, -2.5, 0.1, 10);
+        holdCamera.position.set(0, 0, 5);
+        holdRenderer = new THREE.WebGLRenderer({ canvas: document.getElementById('hold-canvas'), antialias: true, alpha: true });
+        holdRenderer.setSize(80, 80);
+
+        const ambient = new THREE.AmbientLight(0xffffff, 1.2);
+        scene.add(ambient);
+        nextScene.add(ambient.clone());
+        holdScene.add(ambient.clone());
+
+        createBoardFrame();
+        resetBoard();
+        
+        window.addEventListener('resize', onWindowResize, false);
+        window.addEventListener('keydown', handleKeyPress);
+        
+        const startBtn = document.getElementById('start-btn');
+        if (startBtn) {
+            startBtn.addEventListener('click', () => {
+                initAudio();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                startGame();
+            });
+        }
+        
+        const yesBtn = document.getElementById('confirm-yes');
+        if (yesBtn) {
+            yesBtn.addEventListener('click', () => {
+                isConfirming = false;
+                document.getElementById('confirm-modal').style.display = 'none';
+                backToTitle();
+            });
+        }
+
+        const noBtn = document.getElementById('confirm-no');
+        if (noBtn) {
+            noBtn.addEventListener('click', () => {
+                isConfirming = false;
+                document.getElementById('confirm-modal').style.display = 'none';
+            });
+        }
+
+        requestAnimationFrame(titleAnimate);
+    }
+
+    function createBoardFrame() {
+        const frameMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+        const points = [];
+        points.push(new THREE.Vector3(-0.5, -0.5, 0));
+        points.push(new THREE.Vector3(COLS - 0.5, -0.5, 0));
+        points.push(new THREE.Vector3(COLS - 0.5, ROWS - 0.5, 0));
+        points.push(new THREE.Vector3(-0.5, ROWS - 0.5, 0));
+        points.push(new THREE.Vector3(-0.5, -0.5, 0));
+        
+        const geometry = new THREE.BufferGeometry().setFromPoints(points);
+        const line = new THREE.Line(geometry, frameMaterial);
+        scene.add(line);
+
+        const gridGeom = new THREE.PlaneGeometry(COLS, ROWS);
+        const gridMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.05 });
+        const grid = new THREE.Mesh(gridGeom, gridMat);
+        grid.position.set(COLS/2 - 0.5, ROWS/2 - 0.5, -0.1);
+        scene.add(grid);
+    }
+
+    function titleAnimate() {
+        if (!gameActive) {
+            playBGM();
+            if (renderer && scene && camera) {
+                renderer.render(scene, camera);
+                requestAnimationFrame(titleAnimate);
+            }
+        }
+    }
+
+    function createPieceGroup(shape, color) {
+        const group = new THREE.Group();
+        shape.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value) {
+                    const geom = new THREE.PlaneGeometry(0.95, 0.95);
+                    const mat = new THREE.MeshBasicMaterial({ color: color });
+                    const quad = new THREE.Mesh(geom, mat);
+                    
+                    const edges = new THREE.EdgesGeometry(geom);
+                    const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ 
+                        color: 0x000000, 
+                        linewidth: 4, 
+                        transparent: true,
+                        opacity: 1
+                    }));
+                    quad.add(line);
+                    quad.position.set(x, -y, 0);
+                    group.add(quad);
+                }
+            });
+        });
+        return group;
+    }
+
+    function resetBoard() {
+        // 現在操作中のブロックを削除
+        if (currentPiece && currentPiece.meshGroup) {
+            scene.remove(currentPiece.meshGroup);
+            currentPiece = null;
+        }
+
+        // ボード上の固定済みブロックを確実に全削除
+        for (let y = 0; y < ROWS; y++) {
+            if (board[y]) {
+                for (let x = 0; x < COLS; x++) {
+                    if (board[y][x]) {
+                        scene.remove(board[y][x]);
+                    }
+                }
+            }
+        }
+        board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+
+        // エフェクト用パーティクルを全削除
+        particles.forEach(p => { if (p.mesh) scene.remove(p.mesh); });
+        particles = [];
+
+        // ホールドとプレビューのリセット
+        holdPieceData = null;
+        prepareNextPiece();
+
+        // プレビュー表示の更新
+        updatePreview(holdScene, holdCamera, holdRenderer, null);
+
+        // ステータス初期化
+        score = 0; 
+        linesCleared = 0; 
+        dropInterval = 1200; 
+        currentBPM = 100; 
+        isPausingForClear = false; 
+        isConfirming = false; 
+        isPinch = false;
+
+        document.body.classList.remove('is-pinch');
+        updateUI();
+    }
+
+    function startGame() {
+        resetBoard();
+        prepareNextPiece(); 
+        spawnPiece();       
+        gameActive = true; 
+        currentBPM = 120; 
+        document.getElementById('overlay').style.display = 'none';
+        lastTime = performance.now();
+        requestAnimationFrame(animate);
+    }
+
+    function backToTitle() {
+        gameActive = false;
+        document.getElementById('status-msg').innerHTML = "Grand Tetris";
+        document.getElementById('overlay').style.display = 'flex';
+        document.body.classList.remove('is-pinch');
+        currentBPM = 100;
+        requestAnimationFrame(titleAnimate);
+    }
+
+    function prepareNextPiece() {
+        const id = Math.floor(Math.random() * SHAPES.length);
+        nextPieceData = { shape: SHAPES[id], color: COLORS[id], id: id };
+    }
+
+    function updatePreview(scn, cam, rnd, data) {
+        if (!scn || !rnd) return;
+        // 背景ライト以外を全削除
+        const lights = scn.children.filter(c => c instanceof THREE.AmbientLight);
+        while(scn.children.length > 0){ scn.remove(scn.children[0]); }
+        lights.forEach(l => scn.add(l));
+        
+        if (!data) { rnd.render(scn, cam); return; }
+        
+        const group = createPieceGroup(data.shape, data.color);
+        group.position.set(-(data.shape[0].length-1)/2, (data.shape.length-1)/2, 0);
+        scn.add(group);
+        rnd.render(scn, cam);
+    }
+
+    function spawnPiece(pieceToUse = null) {
+        const data = pieceToUse || nextPieceData;
+        currentPiece = {
+            shape: data.shape, color: data.color, id: data.id,
+            pos: { x: Math.floor(COLS / 2) - Math.floor(data.shape[0].length / 2), y: ROWS - 1 },
+            meshGroup: createPieceGroup(data.shape, data.color)
+        };
+        scene.add(currentPiece.meshGroup);
+        updatePiecePosition();
+        if (!pieceToUse) prepareNextPiece();
+        if (checkCollision()) gameOver();
+        checkPinchStatus();
+    }
+
+    function checkPinchStatus() {
+        // 残り4行以内にブロックが存在するかチェック
+        isPinch = false;
+        const pinchThreshold = ROWS - 5; 
+        for(let y = pinchThreshold; y < ROWS; y++) {
+            if (board[y] && board[y].some(cell => cell !== null)) {
+                isPinch = true;
+                break;
+            }
+        }
+        if (isPinch) {
+            document.body.classList.add('is-pinch');
+        } else {
+            document.body.classList.remove('is-pinch');
+        }
+    }
+
+    function updatePiecePosition() { if (currentPiece) currentPiece.meshGroup.position.set(currentPiece.pos.x, currentPiece.pos.y, 0); }
+
+    function handleKeyPress(e) {
+        if (e.key === 'Escape') {
+            if (gameActive && !isConfirming) { 
+                isConfirming = true; 
+                const modal = document.getElementById('confirm-modal');
+                if (modal) modal.style.display = 'flex'; 
+            }
+            return;
+        }
+        if (!gameActive || isPausingForClear || isConfirming) return;
+        const key = e.key.toLowerCase();
+        if (key === 'arrowleft') { if(movePiece(-1, 0)) playSound(400, 'sine', 0.05, 0.05); }
+        if (key === 'arrowright') { if(movePiece(1, 0)) playSound(400, 'sine', 0.05, 0.05); }
+        if (key === 'arrowdown') { if(movePiece(0, -1)) playSound(150, 'sine', 0.05, 0.05); }
+        if (key === 'arrowup') rotatePiece();
+        if (e.key === ' ') hardDrop();
+        if (key === 'c') holdPiece();
+    }
+
+    function holdPiece() {
+        if (!canHold || !currentPiece) return;
+        scene.remove(currentPiece.meshGroup);
+        const currentData = { shape: SHAPES[currentPiece.id], color: currentPiece.color, id: currentPiece.id };
+        if (!holdPieceData) { holdPieceData = currentData; spawnPiece(); }
+        else { const temp = holdPieceData; holdPieceData = currentData; spawnPiece(temp); }
+        canHold = false; playSound(400, 'triangle', 0.1);
+    }
+
+    function movePiece(dx, dy) {
+        if (!currentPiece) return false;
+        currentPiece.pos.x += dx; currentPiece.pos.y += dy;
+        if (checkCollision()) {
+            currentPiece.pos.x -= dx; currentPiece.pos.y -= dy;
+            if (dy < 0) lockPiece();
+            return false;
+        }
+        updatePiecePosition(); return true;
+    }
+
+    function rotatePiece() {
+        if (!currentPiece) return;
+        const prevShape = currentPiece.shape;
+        currentPiece.shape = currentPiece.shape[0].map((_, i) => currentPiece.shape.map(row => row[i]).reverse());
+        if (checkCollision()) { currentPiece.shape = prevShape; return; }
+        playSound(300, 'triangle', 0.1);
+        scene.remove(currentPiece.meshGroup);
+        currentPiece.meshGroup = createPieceGroup(currentPiece.shape, currentPiece.color);
+        scene.add(currentPiece.meshGroup); updatePiecePosition();
+    }
+
+    function hardDrop() { while(movePiece(0, -1)); playSound(120, 'sine', 0.1, 0.2); }
+
+    function checkCollision() {
+        if (!currentPiece) return false;
+        for (let y = 0; y < currentPiece.shape.length; y++) {
+            for (let x = 0; x < currentPiece.shape[y].length; x++) {
+                if (currentPiece.shape[y][x]) {
+                    const bx = currentPiece.pos.x + x;
+                    const by = currentPiece.pos.y - y;
+                    if (bx < 0 || bx >= COLS || by < 0 || (by < ROWS && board[by] && board[by][bx])) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    function createExplosion(x, y, color, isTetris = false) {
+        const count = isTetris ? 60 : 20;
+        for(let i=0; i<count; i++) {
+            const mat = new THREE.MeshBasicMaterial({ color: color, transparent: true });
+            const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), mat);
+            mesh.position.set(x, y, 0.1);
+            const force = isTetris ? 0.6 : 0.25;
+            const vel = new THREE.Vector3((Math.random()-0.5)*force, (Math.random()-0.5)*force, 0);
+            particles.push({ mesh, vel, life: 1.0, mat, decay: isTetris ? 0.004 : 0.012 }); 
+            scene.add(mesh);
+        }
+    }
+
+    function lockPiece() {
+        if (!currentPiece) return;
+        playSound(200, 'sine', 0.1, 0.1); 
+        const children = [...currentPiece.meshGroup.children];
+        children.forEach((child) => {
+            const worldPos = new THREE.Vector3();
+            child.getWorldPosition(worldPos);
+            const bx = Math.round(worldPos.x); const by = Math.round(worldPos.y);
+            if (by >= 0 && by < ROWS) {
+                scene.add(child); child.position.set(bx, by, 0);
+                if (board[by]) board[by][bx] = child;
+            }
+        });
+        scene.remove(currentPiece.meshGroup); currentPiece = null; canHold = true;
+        if (!clearLines() && gameActive) spawnPiece();
+        checkPinchStatus();
+    }
+
+    function clearLines() {
+        let rowsToRemove = [];
+        for (let y = 0; y < ROWS; y++) { 
+            if (board[y] && board[y].every(cell => cell !== null)) rowsToRemove.push(y); 
+        }
+        if (rowsToRemove.length === 0) return false;
+
+        isPausingForClear = true; 
+        const linesRemoved = rowsToRemove.length;
+        const isTetris = linesRemoved === 4;
+
+        if (isTetris) playPiroPiro();
+
+        let flashCount = 0;
+        const maxFlash = isTetris ? 16 : 4;
+        const flashInterval = setInterval(() => {
+            rowsToRemove.forEach(y => {
+                if (board[y]) {
+                    board[y].forEach(block => {
+                        if (block) {
+                            if (isTetris) {
+                                if (flashCount % 2 === 0) block.material.color.set(0xffff00);
+                                else block.material.color.set(0xffffff);
+                            } else {
+                                if (flashCount % 2 === 0) block.material.color.set(0xffffff);
+                                else block.material.color.set(0x999999);
+                            }
+                        }
+                    });
+                }
+            });
+            flashCount++;
+            if (flashCount >= maxFlash) {
+                clearInterval(flashInterval);
+                finishClear(rowsToRemove, linesRemoved);
+            }
+        }, isTetris ? 40 : 100);
+
+        return true;
+    }
+
+    function finishClear(rowsToRemove, linesRemoved) {
+        const isTetris = linesRemoved === 4;
+        rowsToRemove.reverse().forEach(y => {
+            if (board[y]) {
+                board[y].forEach((block, x) => {
+                    if (block) {
+                        createExplosion(x, y, block.material.color, isTetris);
+                        scene.remove(block);
+                    }
+                });
+                board.splice(y, 1);
+                board.push(Array(COLS).fill(null));
+            }
+        });
+
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) { if (board[y] && board[y][x]) board[y][x].position.y = y; }
+        }
+
+        linesCleared += linesRemoved;
+        let addedScore = [0, 100, 300, 500, 1200][linesRemoved] || 0;
+        if (isTetris) {
+            addedScore *= 2;
+            playSound(55, 'sawtooth', 2.0, 0.4);
+        } else {
+            playSound(600, 'sine', 0.1, 0.2);
+        }
+        
+        score += addedScore;
+        const level = Math.floor(linesCleared / 10);
+        dropInterval = Math.max(100, 1200 - (level * 150) - (linesCleared % 10 * 15));
+        
+        updateUI();
+        isPausingForClear = false; 
+        if (gameActive) spawnPiece();
+        checkPinchStatus();
+    }
+
+    function updateUI() {
+        const s = document.getElementById('score');
+        const l = document.getElementById('lines');
+        if (s) s.innerText = score;
+        if (l) l.innerText = linesCleared;
+    }
+
+    function gameOver() {
+        gameActive = false; playSound(80, 'sawtooth', 1.2, 0.3); currentBPM = 100; 
+        const msg = document.getElementById('status-msg');
+        const ovr = document.getElementById('overlay');
+        if (msg) msg.innerHTML = "End of Legend";
+        if (ovr) ovr.style.display = 'flex';
+        document.body.classList.remove('is-pinch');
+        requestAnimationFrame(titleAnimate);
+    }
+
+    function onWindowResize() {
+        if (!camera || !renderer) return;
+        const aspect = window.innerWidth / window.innerHeight;
+        const h = 22; const w = h * aspect;
+        camera.left = -w/2; camera.right = w/2; camera.top = h/2; camera.bottom = -h/2;
+        camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate(time = 0) {
+        if (!gameActive) return;
+        const deltaTime = time - lastTime;
+        lastTime = time;
+        playBGM();
+
+        if (!isPausingForClear && !isConfirming) {
+            dropCounter += deltaTime;
+            if (dropCounter > dropInterval) { movePiece(0, -1); dropCounter = 0; }
+        }
+
+        for(let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.mesh.position.add(p.vel);
+            p.life -= p.decay; 
+            p.mesh.scale.set(p.life, p.life, p.life);
+            p.mat.opacity = p.life;
+            if(p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+        }
+
+        renderer.render(scene, camera);
+        updatePreview(nextScene, nextCamera, nextRenderer, nextPieceData);
+        updatePreview(holdScene, holdCamera, holdRenderer, holdPieceData);
+        requestAnimationFrame(animate);
+    }
+
+    init();
+};
+</script>
+</body>
+</html>
